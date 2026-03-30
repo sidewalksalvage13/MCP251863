@@ -1,0 +1,181 @@
+#include "MCP251863_CAN.h"
+
+#include <stdio.h>
+#include "pico/stdlib.h"
+#include "pico/platform.h"
+#include "canfdspi/drv_canfdspi_api.h"
+
+// TX Queue is always CH0 on the MCP2518FD
+#define APP_TX_FIFO     CAN_TXQUEUE_CH0
+// Use FIFO CH1 for receive
+#define APP_RX_FIFO     CAN_FIFO_CH1
+
+MCP251863_CAN::MCP251863_CAN(uint8_t index)
+    : _index(index)
+{
+}
+
+bool MCP251863_CAN::begin()
+{
+    if (DRV_CANFDSPI_OperationModeGet(_index) == CAN_CONFIGURATION_MODE) {
+        printf("CAN%d: SPI connected\n", _index);
+    } else {
+        printf("CAN%d: SPI failed - halting\n", _index);
+        while (true) { tight_loop_contents(); }
+    }
+
+    if (!initialize()) {
+        printf("CAN%d: init failed - halting\n", _index);
+        while (true) { tight_loop_contents(); }
+    }
+
+    printf("CAN%d: ready, 500 kbps classic CAN\n", _index);
+    return true;
+}
+
+bool MCP251863_CAN::initialize()
+{
+    CAN_OSC_CTRL    oscCtrl;
+    CAN_OSC_STATUS  oscStatus;
+    CAN_CONFIG      config;
+    CAN_TX_QUEUE_CONFIG txqConfig;
+    CAN_RX_FIFO_CONFIG  rxConfig;
+    CAN_FILTEROBJ_ID    fObj;
+    CAN_MASKOBJ_ID      mObj;
+
+    // Oscillator: 4 MHz external clock + internal 10x PLL = 40 MHz
+    DRV_CANFDSPI_OscillatorControlObjectReset(&oscCtrl);
+    oscCtrl.PllEnable    = 1;
+    oscCtrl.OscDisable   = 0;
+    oscCtrl.ClkOutDivide = (uint32_t)OSC_CLKO_DIV10;
+    DRV_CANFDSPI_OscillatorControlSet(_index, oscCtrl);
+
+    uint8_t tries = 0;
+    do {
+        sleep_ms(2);
+        DRV_CANFDSPI_OscillatorStatusGet(_index, &oscStatus);
+    } while ((!oscStatus.OscReady || !oscStatus.PllReady) && ++tries < 50);
+
+    if (!oscStatus.OscReady || !oscStatus.PllReady) {
+        printf("CAN%d: OSC/PLL not ready (Osc=%d Pll=%d)\n",
+               _index, oscStatus.OscReady, oscStatus.PllReady);
+        return false;
+    }
+
+    DRV_CANFDSPI_ConfigureObjectReset(&config);
+    config.IsoCrcEnable = 1;
+    config.StoreInTEF   = 0;
+    config.TXQEnable    = 1;
+    DRV_CANFDSPI_Configure(_index, &config);
+
+    DRV_CANFDSPI_BitTimeConfigure(_index, CAN_500K_2M, CAN_SSP_MODE_AUTO, CAN_SYSCLK_40M);
+
+    DRV_CANFDSPI_TransmitQueueConfigureObjectReset(&txqConfig);
+    txqConfig.FifoSize    = 2;
+    txqConfig.PayLoadSize = CAN_PLSIZE_8;
+    txqConfig.TxPriority  = 1;
+    DRV_CANFDSPI_TransmitQueueConfigure(_index, &txqConfig);
+
+    DRV_CANFDSPI_ReceiveChannelConfigureObjectReset(&rxConfig);
+    rxConfig.FifoSize    = 8;
+    rxConfig.PayLoadSize = CAN_PLSIZE_8;
+    DRV_CANFDSPI_ReceiveChannelConfigure(_index, APP_RX_FIFO, &rxConfig);
+
+    // Filter 0: CAN0 → only 0x0E7; CAN1 → accept all
+    fObj.SID   = (_index == DRV_CANFDSPI_INDEX_0) ? 0x0E7 : 0;
+    fObj.EID   = 0;
+    fObj.SID11 = 0;
+    fObj.EXIDE = 0;
+    DRV_CANFDSPI_FilterObjectConfigure(_index, CAN_FILTER0, &fObj);
+
+    mObj.MSID   = (_index == DRV_CANFDSPI_INDEX_0) ? 0x7FF : 0;  // 0 = don't care (accept all)
+    mObj.MEID   = 0;
+    mObj.MSID11 = 0;
+    mObj.MIDE   = (_index == DRV_CANFDSPI_INDEX_0) ? 1 : 0;      // 0 = accept std and ext
+    DRV_CANFDSPI_FilterMaskConfigure(_index, CAN_FILTER0, &mObj);
+
+    DRV_CANFDSPI_FilterToFifoLink(_index, CAN_FILTER0, APP_RX_FIFO, true);
+
+    for (int f = CAN_FILTER1; f <= CAN_FILTER31; f++) {
+        DRV_CANFDSPI_FilterDisable(_index, (CAN_FILTER)f);
+    }
+
+    DRV_CANFDSPI_EccEnable(_index);
+    DRV_CANFDSPI_RamInit(_index, 0xFF);
+
+    DRV_CANFDSPI_OperationModeSelect(_index, CAN_CLASSIC_MODE);
+
+    tries = 0;
+    CAN_OPERATION_MODE mode;
+    do {
+        sleep_ms(2);
+        mode = DRV_CANFDSPI_OperationModeGet(_index);
+    } while (mode != CAN_CLASSIC_MODE && ++tries < 50);
+
+    if (mode != CAN_CLASSIC_MODE) {
+        printf("CAN%d: failed to enter Classic mode (mode=%d)\n", _index, (int)mode);
+        return false;
+    }
+
+    return true;
+}
+
+void MCP251863_CAN::sendMessage(uint32_t id, const uint8_t *data, uint8_t len)
+{
+    CAN_TX_FIFO_STATUS txStatus;
+    DRV_CANFDSPI_TransmitQueueStatusGet(_index, &txStatus);
+
+    if (!(txStatus & CAN_TX_FIFO_NOT_FULL)) {
+        printf("CAN%d: TX queue full - skipping\n", _index);
+        return;
+    }
+
+    CAN_TX_MSGOBJ txObj;
+    txObj.word[0] = 0;
+    txObj.word[1] = 0;
+    txObj.word[2] = 0;
+
+    txObj.bF.id.SID    = id & 0x7FFu;
+    txObj.bF.id.EID    = 0;
+    txObj.bF.ctrl.DLC  = DRV_CANFDSPI_DataBytesToDlc(len);
+    txObj.bF.ctrl.IDE  = 0;
+    txObj.bF.ctrl.BRS  = 0;
+    txObj.bF.ctrl.FDF  = 0;
+
+    DRV_CANFDSPI_TransmitQueueLoad(_index, &txObj, (uint8_t *)data, len, true);
+}
+
+void MCP251863_CAN::receiveMessages()
+{
+    CAN_RX_FIFO_STATUS rxStatus;
+    CAN_RX_MSGOBJ      rxObj;
+    uint8_t            rxData[8];
+
+    DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
+
+    while (rxStatus & CAN_RX_FIFO_NOT_EMPTY) {
+        DRV_CANFDSPI_ReceiveMessageGet(_index, APP_RX_FIFO, &rxObj, rxData, 8);
+
+        // DlcToDataBytes can return up to 64 for CAN FD DLCs; we only
+        // read 8 bytes in classic mode so clamp to avoid a buffer overread.
+        uint32_t nBytes = DRV_CANFDSPI_DlcToDataBytes((CAN_DLC)rxObj.bF.ctrl.DLC);
+        if (nBytes > 8) nBytes = 8;
+
+        if (rxObj.bF.ctrl.IDE) {
+            // 29-bit extended ID: SID = 11 MSBs, EID = 18 LSBs
+            uint32_t fullId = ((uint32_t)rxObj.bF.id.SID << 18) |
+                               (uint32_t)rxObj.bF.id.EID;
+            printf("CAN%d RX: ID=0x%08lX (ext) DLC=%lu Data:", _index, fullId, nBytes);
+        } else {
+            printf("CAN%d RX: ID=0x%03X (std) DLC=%lu Data:", _index, rxObj.bF.id.SID, nBytes);
+        }
+
+        for (uint32_t i = 0; i < nBytes; i++) {
+            printf(" %02X", rxData[i]);
+        }
+        printf("\n");
+
+        DRV_CANFDSPI_ReceiveChannelUpdate(_index, APP_RX_FIFO);
+        DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
+    }
+}
