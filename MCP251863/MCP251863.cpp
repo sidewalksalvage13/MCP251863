@@ -1,4 +1,4 @@
-#include "MCP251863_CAN.h"
+#include "MCP251863.h"
 
 #include <stdio.h>
 #include "pico/stdlib.h"
@@ -10,13 +10,23 @@
 // Use FIFO CH1 for receive
 #define APP_RX_FIFO     CAN_FIFO_CH1
 
-MCP251863_CAN::MCP251863_CAN(uint8_t index)
+MCP251863::MCP251863(uint8_t index, uint8_t standby_pin, uint8_t power_pin)
     : _index(index)
+    , _standby_pin(standby_pin)
+    , _power_pin(power_pin)
 {
 }
 
-bool MCP251863_CAN::begin()
+bool MCP251863::begin()
 {
+    gpio_init(_standby_pin);
+    gpio_set_dir(_standby_pin, true);
+    gpio_put(_standby_pin, false);
+
+    gpio_init(_power_pin);
+    gpio_set_dir(_power_pin, true);
+    gpio_put(_power_pin, true);
+
     if (DRV_CANFDSPI_OperationModeGet(_index) == CAN_CONFIGURATION_MODE) {
         printf("CAN%d: SPI connected\n", _index);
     } else {
@@ -33,7 +43,7 @@ bool MCP251863_CAN::begin()
     return true;
 }
 
-bool MCP251863_CAN::initialize()
+bool MCP251863::initialize()
 {
     CAN_OSC_CTRL    oscCtrl;
     CAN_OSC_STATUS  oscStatus;
@@ -82,16 +92,16 @@ bool MCP251863_CAN::initialize()
     DRV_CANFDSPI_ReceiveChannelConfigure(_index, APP_RX_FIFO, &rxConfig);
 
     // Filter 0: CAN0 → only 0x0E7; CAN1 → accept all
-    fObj.SID   = (_index == DRV_CANFDSPI_INDEX_0) ? 0x0E7 : 0;
+    fObj.SID   = (_index == 0) ? 0x0E7 : 0;
     fObj.EID   = 0;
     fObj.SID11 = 0;
     fObj.EXIDE = 0;
     DRV_CANFDSPI_FilterObjectConfigure(_index, CAN_FILTER0, &fObj);
 
-    mObj.MSID   = (_index == DRV_CANFDSPI_INDEX_0) ? 0x7FF : 0;  // 0 = don't care (accept all)
+    mObj.MSID   = (_index == 0) ? 0x7FF : 0;  // 0 = don't care (accept all)
     mObj.MEID   = 0;
     mObj.MSID11 = 0;
-    mObj.MIDE   = (_index == DRV_CANFDSPI_INDEX_0) ? 1 : 0;      // 0 = accept std and ext
+    mObj.MIDE   = (_index == 0) ? 1 : 0;      // 0 = accept std and ext
     DRV_CANFDSPI_FilterMaskConfigure(_index, CAN_FILTER0, &mObj);
 
     DRV_CANFDSPI_FilterToFifoLink(_index, CAN_FILTER0, APP_RX_FIFO, true);
@@ -120,7 +130,7 @@ bool MCP251863_CAN::initialize()
     return true;
 }
 
-void MCP251863_CAN::sendMessage(uint32_t id, const uint8_t *data, uint8_t len)
+void MCP251863::sendMessage(uint32_t id, const uint8_t *data, uint8_t len)
 {
     CAN_TX_FIFO_STATUS txStatus;
     DRV_CANFDSPI_TransmitQueueStatusGet(_index, &txStatus);
@@ -145,7 +155,7 @@ void MCP251863_CAN::sendMessage(uint32_t id, const uint8_t *data, uint8_t len)
     DRV_CANFDSPI_TransmitQueueLoad(_index, &txObj, (uint8_t *)data, len, true);
 }
 
-void MCP251863_CAN::receiveMessages()
+void MCP251863::receiveMessages()
 {
     CAN_RX_FIFO_STATUS rxStatus;
     CAN_RX_MSGOBJ      rxObj;

@@ -36,8 +36,8 @@ pico_sdk_init()
 # Add executable. Default name is the project name, version 0.1
 
 add_executable(MCP251863
-        MCP251863.cpp
-        MCP251863/MCP251863_CAN.cpp
+        can_controller.cpp
+        MCP251863/MCP251863.cpp
         canfdspi/drv_canfdspi_api.c
         spi/drv_spi.c
 )
