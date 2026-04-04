@@ -61,8 +61,8 @@ int main()
         MCP251863(DRV_CANFDSPI_INDEX_1, PIN_CAN1_CS, PIN_CAN1_STANDBY, PIN_CAN1_POWER)
     };
 
-    can[DRV_CANFDSPI_INDEX_0].begin();
-    can[DRV_CANFDSPI_INDEX_1].begin();
+    can[DRV_CANFDSPI_INDEX_0].initialize();
+    can[DRV_CANFDSPI_INDEX_1].initialize();
 
     while (true) {
         can[DRV_CANFDSPI_INDEX_0].receiveMessages();

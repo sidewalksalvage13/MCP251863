@@ -19,7 +19,7 @@ MCP251863::MCP251863(uint8_t index, uint8_t cs_pin, uint8_t standby_pin, uint8_t
 {
 }
 
-bool MCP251863::begin()
+bool MCP251863::initialize()
 {
     DRV_SPI_RegisterCS(_index, _cs_pin);
 
@@ -38,17 +38,6 @@ bool MCP251863::begin()
         while (true) { tight_loop_contents(); }
     }
 
-    if (!initialize()) {
-        printf("CAN%d: init failed - halting\n", _index);
-        while (true) { tight_loop_contents(); }
-    }
-
-    printf("CAN%d: ready, 500 kbps classic CAN\n", _index);
-    return true;
-}
-
-bool MCP251863::initialize()
-{
     CAN_OSC_CTRL    oscCtrl;
     CAN_OSC_STATUS  oscStatus;
     CAN_CONFIG      config;
@@ -131,6 +120,7 @@ bool MCP251863::initialize()
         return false;
     }
 
+    printf("CAN%d: ready, 500 kbps classic CAN\n", _index);
     return true;
 }
 
