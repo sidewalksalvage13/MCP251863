@@ -1,3 +1,10 @@
+// drv_spi.h — SPI bus driver for the RP2040
+//
+// Wraps the Pico SDK SPI peripheral. Supports up to SPI_MAX_DEVICES devices
+// on a single shared bus, each with its own chip-select pin managed via
+// DRV_SPI_RegisterCS(). All devices on the bus share the same MISO/SCK/MOSI
+// lines and run at the fixed baud rate configured in DRV_SPI_Initialize().
+
 #ifndef _DRV_SPI_H
 #define _DRV_SPI_H
 
@@ -10,9 +17,6 @@
 
 // Maximum number of SPI devices (chip-select lines) supported
 #define SPI_MAX_DEVICES             4
-
-// No-operation placeholder (used in original Microchip driver)
-#define Nop() __asm volatile("nop")
 
 // ---------------------------------------------------------------------------
 // Function declarations

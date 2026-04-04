@@ -3822,9 +3822,6 @@ uint32_t DRV_CANFDSPI_DlcToDataBytes(CAN_DLC dlc)
 {
     uint32_t dataBytesInObject = 0;
 
-    Nop();
-    Nop();
-
     if (dlc < CAN_DLC_12) {
         dataBytesInObject = dlc;
     } else {

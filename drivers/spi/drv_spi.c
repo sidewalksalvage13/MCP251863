@@ -22,7 +22,6 @@ void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint 
         s_cs_pins[i] = CS_PIN_UNREGISTERED;
 
     // MCP251863 requires SPI mode 0,0 (CPOL=0, CPHA=0), MSB first.
-    // 1 MHz is a safe starting speed; raise to up to 10 MHz if needed.
     spi_init(s_spi_port, 1000 * 1000);
     spi_set_format(s_spi_port, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
 

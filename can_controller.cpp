@@ -48,6 +48,8 @@ int main()
     MCP251863::setup(SPI_PORT, PIN_SPI_MISO, PIN_SPI_SCK, PIN_SPI_MOSI, PIN_CAN_CLK);
 
     can[DRV_CANFDSPI_INDEX_0].initialize();
+    can[DRV_CANFDSPI_INDEX_0].addFilter(0x0E7, 0x7FF);
+
     can[DRV_CANFDSPI_INDEX_1].initialize();
 
     while (true) {

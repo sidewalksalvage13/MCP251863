@@ -27,6 +27,7 @@ MCP251863::MCP251863(uint8_t index, uint8_t cs_pin, uint8_t standby_pin, uint8_t
     , _cs_pin(cs_pin)
     , _standby_pin(standby_pin)
     , _power_pin(power_pin)
+    , _next_filter(0)
 {
 }
 
@@ -95,17 +96,18 @@ bool MCP251863::initialize()
     rxConfig.PayLoadSize = CAN_PLSIZE_8;
     DRV_CANFDSPI_ReceiveChannelConfigure(_index, APP_RX_FIFO, &rxConfig);
 
-    // Filter 0: CAN0 → only 0x0E7; CAN1 → accept all
-    fObj.SID   = (_index == 0) ? 0x0E7 : 0;
+    // Default: accept all frames (SID=0, mask=0, MIDE=0).
+    // The first addFilter() call will overwrite slot 0 with a specific filter.
+    fObj.SID   = 0;
     fObj.EID   = 0;
     fObj.SID11 = 0;
     fObj.EXIDE = 0;
     DRV_CANFDSPI_FilterObjectConfigure(_index, CAN_FILTER0, &fObj);
 
-    mObj.MSID   = (_index == 0) ? 0x7FF : 0;  // 0 = don't care (accept all)
+    mObj.MSID   = 0;
     mObj.MEID   = 0;
     mObj.MSID11 = 0;
-    mObj.MIDE   = (_index == 0) ? 1 : 0;      // 0 = accept std and ext
+    mObj.MIDE   = 0;
     DRV_CANFDSPI_FilterMaskConfigure(_index, CAN_FILTER0, &mObj);
 
     DRV_CANFDSPI_FilterToFifoLink(_index, CAN_FILTER0, APP_RX_FIFO, true);
@@ -113,6 +115,8 @@ bool MCP251863::initialize()
     for (int f = CAN_FILTER1; f <= CAN_FILTER31; f++) {
         DRV_CANFDSPI_FilterDisable(_index, (CAN_FILTER)f);
     }
+
+    _next_filter = 0;
 
     DRV_CANFDSPI_EccEnable(_index);
     DRV_CANFDSPI_RamInit(_index, 0xFF);
@@ -132,6 +136,38 @@ bool MCP251863::initialize()
     }
 
     printf("CAN%d: ready, 500 kbps classic CAN\n", _index);
+    return true;
+}
+
+bool MCP251863::addFilter(uint32_t id, uint32_t mask)
+{
+    if (_next_filter >= CAN_FILTER_TOTAL) {
+        printf("CAN%d: no filter slots remaining\n", _index);
+        return false;
+    }
+
+    CAN_FILTER slot = (CAN_FILTER)_next_filter;
+
+    // Disable the slot before modifying its registers.
+    DRV_CANFDSPI_FilterDisable(_index, slot);
+
+    CAN_FILTEROBJ_ID fObj = {};
+    fObj.SID   = id & 0x7FFu;
+    fObj.EID   = 0;
+    fObj.SID11 = 0;
+    fObj.EXIDE = 0;
+    DRV_CANFDSPI_FilterObjectConfigure(_index, slot, &fObj);
+
+    CAN_MASKOBJ_ID mObj = {};
+    mObj.MSID   = mask & 0x7FFu;
+    mObj.MEID   = 0;
+    mObj.MSID11 = 0;
+    mObj.MIDE   = 1;  // match standard frames only
+    DRV_CANFDSPI_FilterMaskConfigure(_index, slot, &mObj);
+
+    DRV_CANFDSPI_FilterToFifoLink(_index, slot, APP_RX_FIFO, true);
+
+    _next_filter++;
     return true;
 }
 
@@ -193,4 +229,53 @@ void MCP251863::receiveMessages()
         DRV_CANFDSPI_ReceiveChannelUpdate(_index, APP_RX_FIFO);
         DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
     }
+}
+
+bool MCP251863::hasNewMessage()
+{
+    CAN_RX_FIFO_STATUS rxStatus;
+    DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
+    return (rxStatus & CAN_RX_FIFO_NOT_EMPTY) != 0;
+}
+
+bool MCP251863::getLatestMessage(uint32_t id, uint8_t *dataOut, uint8_t *lenOut)
+{
+    CAN_RX_FIFO_STATUS rxStatus;
+    CAN_RX_MSGOBJ      rxObj;
+    uint8_t            rxData[8];
+    bool               found = false;
+    uint8_t            latestLen = 0;
+    uint8_t            latestData[8];
+
+    DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
+
+    while (rxStatus & CAN_RX_FIFO_NOT_EMPTY) {
+        DRV_CANFDSPI_ReceiveMessageGet(_index, APP_RX_FIFO, &rxObj, rxData, 8);
+
+        uint32_t nBytes = DRV_CANFDSPI_DlcToDataBytes((CAN_DLC)rxObj.bF.ctrl.DLC);
+        if (nBytes > 8) nBytes = 8;
+
+        uint32_t msgId;
+        if (rxObj.bF.ctrl.IDE) {
+            msgId = ((uint32_t)rxObj.bF.id.SID << 18) | (uint32_t)rxObj.bF.id.EID;
+        } else {
+            msgId = rxObj.bF.id.SID;
+        }
+
+        if (msgId == id) {
+            for (uint8_t i = 0; i < nBytes; i++) latestData[i] = rxData[i];
+            latestLen = (uint8_t)nBytes;
+            found = true;
+        }
+
+        DRV_CANFDSPI_ReceiveChannelUpdate(_index, APP_RX_FIFO);
+        DRV_CANFDSPI_ReceiveChannelStatusGet(_index, APP_RX_FIFO, &rxStatus);
+    }
+
+    if (found) {
+        for (uint8_t i = 0; i < latestLen; i++) dataOut[i] = latestData[i];
+        *lenOut = latestLen;
+    }
+
+    return found;
 }
