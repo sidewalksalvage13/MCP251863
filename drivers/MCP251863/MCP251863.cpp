@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "pico/platform.h"
+#include "hardware/clocks.h"
 #include "../canfdspi/drv_canfdspi_api.h"
 #include "../spi/drv_spi.h"
 
@@ -10,6 +11,16 @@
 #define APP_TX_FIFO     CAN_TXQUEUE_CH0
 // Use FIFO CH1 for receive
 #define APP_RX_FIFO     CAN_FIFO_CH1
+
+void MCP251863::setup(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint pin_mosi, uint8_t clk_pin)
+{
+    uint32_t sys_hz = clock_get_hz(clk_sys);
+    float    div    = (float)sys_hz / 4000000.0f;
+    clock_gpio_init(clk_pin, CLOCKS_CLK_GPOUT0_CTRL_AUXSRC_VALUE_CLK_SYS, div);
+    sleep_ms(10);  // allow clock to stabilise
+
+    DRV_SPI_Initialize(spi_port, pin_miso, pin_sck, pin_mosi);
+}
 
 MCP251863::MCP251863(uint8_t index, uint8_t cs_pin, uint8_t standby_pin, uint8_t power_pin)
     : _index(index)
