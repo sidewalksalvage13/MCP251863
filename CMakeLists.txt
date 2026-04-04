@@ -40,6 +40,11 @@ add_executable(MCP251863
         drivers/MCP251863/MCP251863.cpp
         drivers/canfdspi/drv_canfdspi_api.c
         drivers/spi/drv_spi.c
+        drivers/can.cpp
+        core/idle.cpp
+        core/run.cpp
+        core/state_machine.cpp
+        core/state.cpp
 )
 
 pico_set_program_name(MCP251863 "MCP251863")
