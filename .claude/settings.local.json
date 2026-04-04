@@ -1,7 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(cmake --build .)"
+      "Bash(cmake --build .)",
+      "Bash(cmake --build build/)",
+      "Bash(C:/Users/lukea/.pico-sdk/ninja/v1.12.1/ninja.exe -C C:/code-ae/MCP251863/build)"
     ]
   }
 }

@@ -38,8 +38,15 @@ pico_sdk_init()
 add_executable(MCP251863
         can_controller.cpp
         MCP251863/MCP251863.cpp
-        canfdspi/drv_canfdspi_api.c
-        spi/drv_spi.c
+        canfdspi/SpiDevice.cpp
+        canfdspi/CanFdSpi_spi.cpp
+        canfdspi/CanFdSpi_config.cpp
+        canfdspi/CanFdSpi_tx.cpp
+        canfdspi/CanFdSpi_rx.cpp
+        canfdspi/CanFdSpi_tef.cpp
+        canfdspi/CanFdSpi_bittime.cpp
+        canfdspi/CanFdSpi_gpio.cpp
+        canfdspi/CanFdSpi_util.cpp
 )
 
 pico_set_program_name(MCP251863 "MCP251863")
@@ -57,7 +64,6 @@ target_link_libraries(MCP251863
 target_include_directories(MCP251863 PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}
         ${CMAKE_CURRENT_LIST_DIR}/canfdspi
-        ${CMAKE_CURRENT_LIST_DIR}/spi
 )
 
 # Add any user requested libraries
