@@ -8,6 +8,9 @@
 // Size of the shared SPI transfer buffers in drv_canfdspi_api.c
 #define SPI_DEFAULT_BUFFER_LENGTH   96
 
+// Maximum number of SPI devices (chip-select lines) supported
+#define SPI_MAX_DEVICES             4
+
 // No-operation placeholder (used in original Microchip driver)
 #define Nop() __asm volatile("nop")
 
@@ -19,8 +22,13 @@
 extern "C" {
 #endif
 
-//! Initialise SPI peripheral and GPIO pins
-void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint pin_mosi, uint pin_cs0, uint pin_cs1);
+//! Initialise SPI peripheral and GPIO data pins (MISO, SCK, MOSI).
+//! Call DRV_SPI_RegisterCS() for each device after this.
+void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint pin_mosi);
+
+//! Register a chip-select pin for the given device index.
+//! Configures the GPIO and deasserts (drives high) the pin.
+void DRV_SPI_RegisterCS(uint8_t deviceIndex, uint pin_cs);
 
 //! Perform a full-duplex SPI transfer (CS asserted for the duration)
 int8_t DRV_SPI_TransferData(uint8_t spiSlaveDeviceIndex,

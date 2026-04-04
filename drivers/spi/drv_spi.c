@@ -1,22 +1,25 @@
 /*******************************************************************************
   SPI Driver: Implementation (Raspberry Pi Pico SDK)
 
-  Implements DRV_SPI_Initialize() and DRV_SPI_TransferData() using the
-  Pico SDK hardware_spi library. CS is driven manually via GPIO so that
-  the Microchip CAN driver controls the transaction boundaries correctly.
+  Implements DRV_SPI_Initialize(), DRV_SPI_RegisterCS(), and
+  DRV_SPI_TransferData() using the Pico SDK hardware_spi library.
+  CS is driven manually via GPIO so that the Microchip CAN driver controls
+  the transaction boundaries correctly.
 *******************************************************************************/
 
 #include "drv_spi.h"
 
-static spi_inst_t *s_spi_port;
-static uint s_cs0;
-static uint s_cs1;
+#define CS_PIN_UNREGISTERED 0xFF
 
-void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint pin_mosi, uint pin_cs0, uint pin_cs1)
+static spi_inst_t *s_spi_port;
+static uint s_cs_pins[SPI_MAX_DEVICES];
+
+void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint pin_mosi)
 {
     s_spi_port = spi_port;
-    s_cs0 = pin_cs0;
-    s_cs1 = pin_cs1;
+
+    for (int i = 0; i < SPI_MAX_DEVICES; i++)
+        s_cs_pins[i] = CS_PIN_UNREGISTERED;
 
     // MCP251863 requires SPI mode 0,0 (CPOL=0, CPHA=0), MSB first.
     // 1 MHz is a safe starting speed; raise to up to 10 MHz if needed.
@@ -26,15 +29,18 @@ void DRV_SPI_Initialize(spi_inst_t *spi_port, uint pin_miso, uint pin_sck, uint 
     gpio_set_function(pin_miso, GPIO_FUNC_SPI);
     gpio_set_function(pin_sck,  GPIO_FUNC_SPI);
     gpio_set_function(pin_mosi, GPIO_FUNC_SPI);
+}
 
-    // CS lines are active-low, software-controlled
-    gpio_init(pin_cs0);
-    gpio_set_dir(pin_cs0, GPIO_OUT);
-    gpio_put(pin_cs0, 1);
+void DRV_SPI_RegisterCS(uint8_t deviceIndex, uint pin_cs)
+{
+    if (deviceIndex >= SPI_MAX_DEVICES)
+        return;
 
-    gpio_init(pin_cs1);
-    gpio_set_dir(pin_cs1, GPIO_OUT);
-    gpio_put(pin_cs1, 1);
+    s_cs_pins[deviceIndex] = pin_cs;
+
+    gpio_init(pin_cs);
+    gpio_set_dir(pin_cs, GPIO_OUT);
+    gpio_put(pin_cs, 1);
 }
 
 int8_t DRV_SPI_TransferData(uint8_t spiSlaveDeviceIndex,
@@ -42,7 +48,12 @@ int8_t DRV_SPI_TransferData(uint8_t spiSlaveDeviceIndex,
                             uint8_t *SpiRxData,
                             uint16_t spiTransferSize)
 {
-    uint cs_pin = (spiSlaveDeviceIndex == 0) ? s_cs0 : s_cs1;
+    if (spiSlaveDeviceIndex >= SPI_MAX_DEVICES)
+        return -1;
+
+    uint cs_pin = s_cs_pins[spiSlaveDeviceIndex];
+    if (cs_pin == CS_PIN_UNREGISTERED)
+        return -1;
 
     gpio_put(cs_pin, 0);
     spi_write_read_blocking(s_spi_port, SpiTxData, SpiRxData, spiTransferSize);

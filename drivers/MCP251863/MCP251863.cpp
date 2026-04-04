@@ -3,15 +3,17 @@
 #include <stdio.h>
 #include "pico/stdlib.h"
 #include "pico/platform.h"
-#include "canfdspi/drv_canfdspi_api.h"
+#include "../canfdspi/drv_canfdspi_api.h"
+#include "../spi/drv_spi.h"
 
 // TX Queue is always CH0 on the MCP2518FD
 #define APP_TX_FIFO     CAN_TXQUEUE_CH0
 // Use FIFO CH1 for receive
 #define APP_RX_FIFO     CAN_FIFO_CH1
 
-MCP251863::MCP251863(uint8_t index, uint8_t standby_pin, uint8_t power_pin)
+MCP251863::MCP251863(uint8_t index, uint8_t cs_pin, uint8_t standby_pin, uint8_t power_pin)
     : _index(index)
+    , _cs_pin(cs_pin)
     , _standby_pin(standby_pin)
     , _power_pin(power_pin)
 {
@@ -19,6 +21,8 @@ MCP251863::MCP251863(uint8_t index, uint8_t standby_pin, uint8_t power_pin)
 
 bool MCP251863::begin()
 {
+    DRV_SPI_RegisterCS(_index, _cs_pin);
+
     gpio_init(_standby_pin);
     gpio_set_dir(_standby_pin, true);
     gpio_put(_standby_pin, false);

@@ -2,8 +2,8 @@
 #include <tusb.h>
 #include "pico/stdlib.h"
 #include "hardware/clocks.h"
-#include "spi/drv_spi.h"
-#include "MCP251863/MCP251863.h"
+#include "drivers/spi/drv_spi.h"
+#include "drivers/MCP251863/MCP251863.h"
 
 // ---------------------------------------------------------------------------
 // Hardware configuration
@@ -54,11 +54,11 @@ int main()
     sleep_ms(10);  // allow clock to stabilise
 
     // Initialise SPI hardware
-    DRV_SPI_Initialize(SPI_PORT, PIN_SPI_MISO, PIN_SPI_SCK, PIN_SPI_MOSI, PIN_CAN0_CS, PIN_CAN1_CS);
+    DRV_SPI_Initialize(SPI_PORT, PIN_SPI_MISO, PIN_SPI_SCK, PIN_SPI_MOSI);
 
     MCP251863 can[2] = {
-        MCP251863(DRV_CANFDSPI_INDEX_0, PIN_CAN0_STANDBY, PIN_CAN0_POWER),
-        MCP251863(DRV_CANFDSPI_INDEX_1, PIN_CAN1_STANDBY, PIN_CAN1_POWER)
+        MCP251863(DRV_CANFDSPI_INDEX_0, PIN_CAN0_CS, PIN_CAN0_STANDBY, PIN_CAN0_POWER),
+        MCP251863(DRV_CANFDSPI_INDEX_1, PIN_CAN1_CS, PIN_CAN1_STANDBY, PIN_CAN1_POWER)
     };
 
     can[DRV_CANFDSPI_INDEX_0].begin();
