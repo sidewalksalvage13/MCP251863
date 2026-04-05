@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <tusb.h>
 #include "pico/stdlib.h"
-#include "drivers/MCP251863/MCP251863.h"
+#include "drivers/can.h"
+#include "core/state_machine.h"
+#include "core/idle.h"
 
 // ---------------------------------------------------------------------------
 // Hardware configuration
@@ -36,25 +38,13 @@ int main()
     }
     printf("Connected\n");
 
-    gpio_init(PICO_DEFAULT_LED_PIN);
-    gpio_set_dir(PICO_DEFAULT_LED_PIN, true);
-    gpio_put(PICO_DEFAULT_LED_PIN, true);
 
-    MCP251863 can[2] = {
-        MCP251863(DRV_CANFDSPI_INDEX_0, PIN_CAN0_CS, PIN_CAN0_STANDBY, PIN_CAN0_POWER),
-        MCP251863(DRV_CANFDSPI_INDEX_1, PIN_CAN1_CS, PIN_CAN1_STANDBY, PIN_CAN1_POWER)
-    };
+    Can can = Can();
 
-    MCP251863::setup(SPI_PORT, PIN_SPI_MISO, PIN_SPI_SCK, PIN_SPI_MOSI, PIN_CAN_CLK);
-
-    can[DRV_CANFDSPI_INDEX_0].initialize();
-    can[DRV_CANFDSPI_INDEX_0].addFilter(0x0E7, 0x7FF);
-
-    can[DRV_CANFDSPI_INDEX_1].initialize();
+    State_Machine sm = State_Machine(new Idle(&can));
 
     while (true) {
-        can[DRV_CANFDSPI_INDEX_0].receiveMessages();
-        can[DRV_CANFDSPI_INDEX_1].receiveMessages();
+        sm.run();
     }
 }
 

@@ -2,6 +2,7 @@
 #define IDLE_H
 
 #include "state.h"
+#include "run.h"
 
 class Idle : public State
 {

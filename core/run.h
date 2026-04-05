@@ -2,6 +2,7 @@
 #define RUN_H
 
 #include "state.h"
+#include "idle.h"
 
 class Run : public State
 {

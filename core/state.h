@@ -3,8 +3,6 @@
 
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
-#include "run.h"
-#include "idle.h"
 
 #include "../drivers/can.h"
 

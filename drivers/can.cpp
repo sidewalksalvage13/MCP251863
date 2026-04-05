@@ -2,8 +2,8 @@
 
 Can::Can()
 {
-    mcp251863 = new MCP251863(0, PIN_CS, CAN0_STBY, CAN0_ENABLE),
-    MCP251863::setup(SPI_PORT, PIN_MISO, PIN_SCK, PIN_MOSI, CAN_CLK);
+    mcp251863 = new MCP251863(0, PIN_CS, 4, 8),
+    MCP251863::setup(SPI_PORT, PIN_MISO, PIN_SCK, PIN_MOSI, 13);
     mcp251863->initialize();
     mcp251863->addFilter(0x0E7, 0x7FF);
 }
