@@ -4,6 +4,8 @@
 #include "drivers/can.h"
 #include "core/state_machine.h"
 #include "core/idle.h"
+#include "core/run.h"
+#include "core/state.h"
 
 // ---------------------------------------------------------------------------
 // Hardware configuration
@@ -41,7 +43,15 @@ int main()
 
     Can can = Can();
 
-    State_Machine sm = State_Machine(new Idle(&can));
+    Idle idle_state(&can);
+    Run  run_state(&can);
+
+    State* states[NUM_STATES] = {
+        &idle_state,  // STATE_IDLE
+        &run_state,   // STATE_RUN
+    };
+
+    State_Machine sm(STATE_IDLE, states);
 
     while (true) {
         sm.run();

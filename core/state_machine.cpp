@@ -1,32 +1,28 @@
 #include "state_machine.h"
 
-State_Machine::State_Machine(State* initial)
+State_Machine::State_Machine(StateID initial, State* state_list[NUM_STATES])
 {
-    current_state = initial;
-    current_state->enter();
-}
-
-State_Machine::~State_Machine() 
-{
-    delete current_state;
+    current_state_id = initial;
+    states = state_list;
+    states[current_state_id]->enter();
 }
 
 void State_Machine::run()
 {
-    State* new_state = current_state->do_work();
-    if (new_state != current_state) 
+    Event event = states[current_state_id]->do_work();
+    StateID next_id = table[current_state_id][event];
+    if (next_id != current_state_id)
     {
-        change_state(new_state);
+        change_state(next_id);
     }
 }
 
-void State_Machine::change_state(State* new_state)
+void State_Machine::change_state(StateID new_id)
 {
     printf("Exiting state: ");
-    current_state->print_name();
-    delete current_state;
-    current_state = new_state;
+    states[current_state_id]->print_name();
+    current_state_id = new_id;
     printf("Entering state: ");
-    current_state->print_name();
-    current_state->enter();
+    states[current_state_id]->print_name();
+    states[current_state_id]->enter();
 }

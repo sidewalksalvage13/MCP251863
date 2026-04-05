@@ -16,7 +16,7 @@ State::~State()
 void State::enter()
 {}
 
-State* State::do_work()
+Event State::do_work()
 {
-    return this;
+    return EVENT_NONE;
 }

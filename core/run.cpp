@@ -10,12 +10,12 @@ void Run::enter()
     printf("Idle\n");
 }
 
-State* Run::do_work()
+Event Run::do_work()
 {
     can->read();
     if (can->get_last_reading() < 5)
     {
-        return new Idle(can);
+        return EVENT_THRESHOLD_CLEARED;
     }
-    return this;
+    return EVENT_NONE;
 }
